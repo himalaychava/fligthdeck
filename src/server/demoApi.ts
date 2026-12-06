@@ -18,6 +18,7 @@ import {
   addProduct,
   removeProduct,
   restoreProduct,
+  setProductEnvironments,
 } from "./productVerificationService";
 import { getCspProductNames } from "./cspProductCatalog";
 import { getExcelFilePath } from "./demoDataPaths";
@@ -1139,14 +1140,16 @@ export async function handleDemoApiRequest(request: Request): Promise<Response |
   //   { action: "add",      productName }       add a product that never appeared
   //   { action: "remove",   code }              drop a false positive
   //   { action: "restore",  code }              bring a removed one back
+  //   { action: "environments", code, environments }  replace the environment list
   const pvPost = pathname.match(/^\/api\/demo\/product-verification\/([^/]+)$/);
   if (pvPost && request.method === "POST") {
     try {
       const clientId = decodeURIComponent(pvPost[1]);
       const body = (await request.json()) as {
-        action?: "verify" | "unverify" | "add" | "remove" | "restore";
+        action?: "verify" | "unverify" | "add" | "remove" | "restore" | "environments";
         code?: string;
         productName?: string;
+        environments?: unknown;
       };
       const email = getCallerEmail(request);
       const name = getCallerName(request);
@@ -1170,6 +1173,10 @@ export async function handleDemoApiRequest(request: Request): Promise<Response |
         case "unverify":
           if (!code) return json({ error: "code is required" }, 400);
           next = unverifyProduct(clientId, code, email);
+          break;
+        case "environments":
+          if (!code) return json({ error: "code is required" }, 400);
+          next = setProductEnvironments(clientId, code, body.environments, email, name);
           break;
         default:
           if (!code) return json({ error: "code is required" }, 400);

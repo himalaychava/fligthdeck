@@ -17,8 +17,10 @@ import {
   NumberInput,
   TextArea,
   InlineNotification,
+  SelectableTag,
 } from "@carbon/react";
 import { Edit } from "@carbon/icons-react";
+import { PRODUCT_ENVIRONMENTS } from "@/constants/productEnvironments";
 import {
   ResponsiveContainer,
   LineChart,
@@ -55,18 +57,17 @@ import { apiFetch } from "@/lib/apiFetch";
 import { productNamesMatch } from "@/lib/productRegistry";
 import { usesEcProducts } from "@/lib/clientProductCount";
 import {
-  ProductVerificationPill,
-  ProductBoxActions,
   EditAndVerifyModal,
   AddProductModal,
   AddProductTile,
   ConfirmRemoveModal,
   RemovedProductsBar,
-  formatVerifiedAt,
+  EditEnvironmentsModal,
   type EcProductBox,
   type RemovedProduct,
   type ProductAction,
 } from "./ProductVerificationPill";
+import { EcProductCard } from "./EcProductCard";
 
 /** What GET/POST /api/demo/product-verification/:clientId returns. */
 interface ProductBoxesPayload {
@@ -1606,7 +1607,7 @@ export function ProductPortfolioHealth({
   const [showAdoptionModal, setShowAdoptionModal] = useState(false);
   const [showAdoptionTrend, setShowAdoptionTrend] = useState(false);
   const [productHealthScores, setProductHealthScores] = useState<
-    Map<string, { percent: number; status: string }>
+    Map<string, { percent: number; status: string; checks: number }>
   >(new Map());
 
   const canRecord = effectiveRole === "delivery" && viewMode === "internal" && effectiveEditAccess;
@@ -1622,6 +1623,9 @@ export function ProductPortfolioHealth({
   const [editBox, setEditBox] = useState<EcProductBox | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [removeBox, setRemoveBox] = useState<EcProductBox | null>(null);
+  const [envBox, setEnvBox] = useState<EcProductBox | null>(null);
+  /** Environment filter for the EC boxes; null = All. */
+  const [envFilter, setEnvFilter] = useState<string | null>(null);
   const useEcBoxes = usesEcProducts(client);
 
   /**
@@ -1663,6 +1667,13 @@ export function ProductPortfolioHealth({
     [ecProducts],
   );
 
+  const visiblePortfolio = useMemo(() => {
+    if (!useEcBoxes || !envFilter) return portfolio;
+    return portfolio.filter((p) =>
+      (verificationByCode.get((p as { ecCode?: string }).ecCode ?? "")?.environments ?? []).includes(envFilter),
+    );
+  }, [portfolio, useEcBoxes, envFilter, verificationByCode]);
+
   // Health scores for whatever portfolio is on screen. Keyed by product NAME,
   // so an EC product picks up Health Check Tool data whenever the tool holds
   // records under that name — the tile then shows a real score instead of
@@ -1671,7 +1682,7 @@ export function ProductPortfolioHealth({
   useEffect(() => {
     let cancelled = false;
     const fetchAllHealthScores = async () => {
-      const scores = new Map<string, { percent: number; status: string }>();
+      const scores = new Map<string, { percent: number; status: string; checks: number }>();
       for (const productName of portfolioKey ? portfolioKey.split("|") : []) {
         const healthKpis = await getProductHealthKpis(client.clientId, productName);
         const healthCalculation = calculateProductHealth(healthKpis);
@@ -1679,6 +1690,9 @@ export function ProductPortfolioHealth({
           scores.set(productName, {
             percent: healthCalculation.healthPercent,
             status: healthCalculation.status,
+            // The sub-KPI checks the score is built from, read from the
+            // latest completed Health Check Tool results on every load.
+            checks: healthCalculation.mainKpiBreakdown.reduce((n, k) => n + k.subKpiCount, 0),
           });
         }
       }
@@ -1772,7 +1786,7 @@ export function ProductPortfolioHealth({
    */
   const runProductAction = async (
     action: ProductAction,
-    opts: { code?: string; productName?: string } = {},
+    opts: { code?: string; productName?: string; environments?: string[] } = {},
   ) => {
     setVerifyBusy(opts.code ?? "__add__");
     setVerifyError(null);
@@ -1793,6 +1807,7 @@ export function ProductPortfolioHealth({
       setEditBox(null);
       setAddOpen(false);
       setRemoveBox(null);
+      setEnvBox(null);
     } catch (e) {
       setVerifyError(e instanceof Error ? e.message : "Update failed");
     } finally {
@@ -1822,10 +1837,44 @@ export function ProductPortfolioHealth({
         </p>
       )}
 
+      {/* Filter the EC boxes by the environments entered on them. */}
+      {useEcBoxes && ecProducts !== null && ecProducts.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter by environment"
+          style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}
+        >
+          <span style={{ fontSize: "0.75rem", color: "var(--cds-text-secondary, #525252)", marginRight: "0.25rem" }}>
+            Filter by environment
+          </span>
+          <SelectableTag
+            text="All"
+            size="md"
+            selected={envFilter === null}
+            onChange={() => setEnvFilter(null)}
+          />
+          {PRODUCT_ENVIRONMENTS.map((e) => (
+            <SelectableTag
+              key={e.id}
+              text={e.id}
+              size="md"
+              selected={envFilter === e.id}
+              onChange={(sel: boolean) => setEnvFilter(sel ? e.id : null)}
+            />
+          ))}
+        </div>
+      )}
+
+      {useEcBoxes && envFilter && visiblePortfolio.length === 0 && (
+        <p style={{ fontSize: "0.875rem", color: "var(--cds-text-secondary, #525252)", marginBottom: "1rem" }}>
+          No products have {envFilter} added yet.
+        </p>
+      )}
+
       {/* One grid for both sources — a sample client's hand-maintained
           portfolio, or the EC products of a Clarizen-sourced client. */}
       <div className="cp-kpi-grid">
-        {portfolio.map((p) => {
+        {visiblePortfolio.map((p) => {
           const box = verificationByCode.get((p as { ecCode?: string }).ecCode ?? "");
 
           // Real Health Check Tool score for this product, if one exists
@@ -1837,6 +1886,30 @@ export function ProductPortfolioHealth({
 
           // Show "No data" if no health check data exists
           const pct = healthScore ? Math.round(calculatedHealthPercent) : LIVE_NO_DATA;
+
+          if (box) {
+            return (
+              <EcProductCard
+                key={p.productId ?? p.productName}
+                box={box}
+                productName={p.productName}
+                accentColor={heartColor}
+                healthPercent={healthScore ? Math.round(calculatedHealthPercent) : null}
+                statusTag={healthScore ? getStatusTag(healthScore.status) : null}
+                checksLabel={
+                  healthScore
+                    ? `${healthScore.checks} ${healthScore.checks === 1 ? "check" : "checks"}`
+                    : ""
+                }
+                busy={verifyBusy === box.code}
+                onOpen={() => setActiveProduct(p)}
+                onEdit={() => setEditBox(box)}
+                onEditEnvironments={() => setEnvBox(box)}
+                onRemove={() => setRemoveBox(box)}
+                onUnverify={() => void runProductAction("unverify", { code: box.code })}
+              />
+            );
+          }
 
           return (
             <ClickableTile
@@ -1872,7 +1945,7 @@ export function ProductPortfolioHealth({
                 </div>
               </div>
 
-              {/* Status tag (only from a real health check), with the verification pill alongside for EC products */}
+              {/* Status tag (only from a real health check). EC products render as EcProductCard above. */}
               <div
                 style={{
                   marginTop: "0.5rem",
@@ -1884,32 +1957,7 @@ export function ProductPortfolioHealth({
                 }}
               >
                 {healthScore ? getStatusTag(healthScore.status) : <span />}
-                {box && <ProductVerificationPill status={box.status} />}
               </div>
-
-              {box && (
-                <>
-                  <div style={{ flex: 1 }} />
-                  {box.status === "verified" && box.verifiedByName && (
-                    <div
-                      style={{
-                        fontSize: "0.6875rem",
-                        color: "var(--cds-text-secondary, #525252)",
-                      }}
-                    >
-                      Verified by {box.verifiedByName}
-                      {formatVerifiedAt(box.verifiedAt) && ` · ${formatVerifiedAt(box.verifiedAt)}`}
-                    </div>
-                  )}
-                  <ProductBoxActions
-                    box={box}
-                    busy={verifyBusy === box.code}
-                    onEdit={() => setEditBox(box)}
-                    onRemove={() => setRemoveBox(box)}
-                    onUnverify={() => void runProductAction("unverify", { code: box.code })}
-                  />
-                </>
-              )}
             </ClickableTile>
           );
         })}
@@ -1934,6 +1982,14 @@ export function ProductPortfolioHealth({
         saving={verifyBusy === editBox?.code}
         onClose={() => setEditBox(null)}
         onSave={(code, productName) => void runProductAction("verify", { code, productName })}
+      />
+
+      <EditEnvironmentsModal
+        box={envBox}
+        open={envBox !== null}
+        saving={verifyBusy === envBox?.code}
+        onClose={() => setEnvBox(null)}
+        onSave={(code, environments) => void runProductAction("environments", { code, environments })}
       />
 
       <ConfirmRemoveModal

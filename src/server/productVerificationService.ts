@@ -32,6 +32,7 @@ import { getExcelFilePath, getJsonMirrorPath } from "./demoDataPaths";
 import { getEcProductEntriesForClient } from "./caseDataReader";
 import { isExcelBackendAvailable, readWorkbookPayload } from "./excelWorkbook";
 import { callerHasEditAccess } from "./userEntitlements";
+import { normaliseEnvironments } from "@/constants/productEnvironments";
 
 export type VerificationStatus = "pending" | "verified";
 
@@ -45,6 +46,11 @@ export interface ProductState {
   verifiedAt: string | null;
   /** Removed as a false positive. Kept, not deleted, so it can be restored. */
   removed: boolean;
+  /** Entered by hand — no data source carries it. Absent on older records. */
+  environments?: string[];
+  environmentsUpdatedBy?: string | null;
+  environmentsUpdatedByName?: string | null;
+  environmentsUpdatedAt?: string | null;
 }
 
 /** A product somebody added by hand because it never appeared automatically. */
@@ -83,6 +89,9 @@ export interface EcProductBox {
   /** Storage id for this product's adoption scores. Derived from the code. */
   productId: string;
   adoptionHistory: AdoptionPoint[];
+  environments: string[];
+  environmentsUpdatedByName: string | null;
+  environmentsUpdatedAt: string | null;
 }
 
 /** A removed product, offered back for restoring. */
@@ -290,6 +299,9 @@ export function getEcProductBoxes(clientId: string, callerEmail: string): Produc
       canVerify: allowed,
       productId,
       adoptionHistory: adoption.get(productId) ?? [],
+      environments: normaliseEnvironments(st.environments),
+      environmentsUpdatedByName: st.environmentsUpdatedByName ?? st.environmentsUpdatedBy ?? null,
+      environmentsUpdatedAt: st.environmentsUpdatedAt ?? null,
     });
   }
 
@@ -445,6 +457,31 @@ export function restoreProduct(
     const prev = file.products[code];
     if (!prev) return false;
     file.products[code] = { ...prev, removed: false };
+    return true;
+  });
+}
+
+/**
+ * Set the environments a product runs in. Replaces the whole list, and records
+ * who changed it and when. Same access rule as verifying.
+ */
+export function setProductEnvironments(
+  clientId: string,
+  code: string,
+  environments: unknown,
+  callerEmail: string,
+  callerName: string,
+): ProductBoxes | null {
+  return mutate(clientId, callerEmail, (file) => {
+    if (!knownCodes(clientId, file).has(code)) return false;
+    const prev = file.products[code] ?? DEFAULT_STATE;
+    file.products[code] = {
+      ...prev,
+      environments: normaliseEnvironments(environments),
+      environmentsUpdatedBy: callerEmail,
+      environmentsUpdatedByName: callerName || callerEmail,
+      environmentsUpdatedAt: new Date().toISOString(),
+    };
     return true;
   });
 }
