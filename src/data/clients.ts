@@ -111,6 +111,11 @@ export interface Client {
   icnNumber: string;
   /** Customer Master Record number — sourced from ClientOverview.cmr_number in live data. Used for linking Salesforce cases. */
   cmrNumber: string;
+  /**
+   * GBL Client ID, read live from Clarizen by /api/demo/clients. Absent when
+   * Clarizen has none or two that conflict; the header then shows "—".
+   */
+  gblClientId?: string;
   geo: string;
   /** Market within geo — reserved for future market-level filters (backend/Excel only for now). */
   market: string;

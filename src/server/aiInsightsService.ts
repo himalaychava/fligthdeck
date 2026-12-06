@@ -313,6 +313,30 @@ function isClosed(status: string): boolean {
   );
 }
 
+/**
+ * A case's severity number (1–4), read from the first severity field that
+ * holds one. Exported so Consolidated Insights buckets Essential Management
+ * cases exactly as productStats buckets product cases.
+ */
+export function getCaseSeverity(c: SupportCase): number {
+  const vals = [c.currentSeverity, c.maxSeverity, c.initialSeverity, c.priority];
+  for (const val of vals) {
+    const cleaned = String(val).trim();
+    if (cleaned === "1") return 1;
+    if (cleaned === "2") return 2;
+    if (cleaned === "3") return 3;
+    if (cleaned === "4") return 4;
+  }
+  for (const val of vals) {
+    const str = String(val).toLowerCase();
+    if (str.includes("1")) return 1;
+    if (str.includes("2")) return 2;
+    if (str.includes("3")) return 3;
+    if (str.includes("4")) return 4;
+  }
+  return 4;
+}
+
 export function analyseCases(
   cases: SupportCase[],
   clientName: string,
@@ -355,25 +379,7 @@ export function analyseCases(
   }
   const serviceCategories = [...serviceCategoryMap.values()].sort((a, b) => b.totalCases - a.totalCases);
 
-  // Helper to extract severity number
-  const getSeverity = (c: SupportCase): number => {
-    const vals = [c.currentSeverity, c.maxSeverity, c.initialSeverity, c.priority];
-    for (const val of vals) {
-      const cleaned = String(val).trim();
-      if (cleaned === "1") return 1;
-      if (cleaned === "2") return 2;
-      if (cleaned === "3") return 3;
-      if (cleaned === "4") return 4;
-    }
-    for (const val of vals) {
-      const str = String(val).toLowerCase();
-      if (str.includes("1")) return 1;
-      if (str.includes("2")) return 2;
-      if (str.includes("3")) return 3;
-      if (str.includes("4")) return 4;
-    }
-    return 4;
-  };
+  const getSeverity = getCaseSeverity;
 
   // Per-product stats
   const productMap = new Map<string, ProductStat>();

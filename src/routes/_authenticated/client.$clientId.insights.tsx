@@ -10,6 +10,7 @@ import { OpportunityView } from "@/components/insights/OpportunityView";
 import { OfferingsSection } from "@/components/insights/OfferingsSection";
 import { UpgradesSection } from "@/components/insights/UpgradesSection";
 import { ConfigurableInsights } from "@/components/insights/ConfigurableInsights";
+import { ConsolidatedInsightsNote } from "@/components/insights/ConsolidatedInsightsNote";
 import { DateRangeModal, type DateRangeFilter } from "@/components/insights/DateRangeModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { getImpersonatedEmail } from "@/lib/impersonation";
@@ -350,6 +351,9 @@ function InsightsPage() {
 
   return (
     <PageReportHeader title="Insights" pageSlug="insights" client={client} trailing={actionBar}>
+
+      {/* Consolidated Insights — only for customers with 2+ customer IDs */}
+      <ConsolidatedInsightsNote client={client} />
 
       {/* Date range picker modal */}
       {showDateModal && (

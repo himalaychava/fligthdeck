@@ -42,6 +42,23 @@ export function CurrentAccountBadge({ client }: { client: Client }) {
           {client.cmrNumber}
         </span>
       )}
+      <span
+        title="GBL Client ID (from Clarizen)"
+        style={{
+          fontSize: "0.75rem",
+          color: "var(--cds-text-secondary)",
+          background: "var(--cds-layer-02, #f4f4f4)",
+          border: "1px solid var(--cds-border-subtle)",
+          borderRadius: "3px",
+          padding: "0.1rem 0.45rem",
+          whiteSpace: "nowrap",
+        }}
+      >
+        GBL Client ID{" "}
+        <span style={{ fontWeight: 600, color: "var(--cds-text-primary)", letterSpacing: "0.04em" }}>
+          {client.gblClientId || "—"}
+        </span>
+      </span>
       {TIER_FEATURE_ENABLED && <TierTag tier={client.tier} />}
     </div>
   );

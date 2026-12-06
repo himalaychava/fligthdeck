@@ -30,6 +30,8 @@ import {
 } from "./geoMarketService";
 import { analyseCases, generateAllInsights } from "./aiInsightsService";
 import { readSavedInsights, writeSavedInsights, deleteSavedInsights, type DataRange } from "./insightsCacheService";
+import { buildConsolidatedInsights, getConsolidatedSummary } from "./consolidatedInsightsService";
+import { getGblClientForCustomerNumber } from "./gblClientIndex";
 import {
   getUploadStatus,
   readColumnMappings,
@@ -1257,6 +1259,25 @@ export async function handleDemoApiRequest(request: Request): Promise<Response |
     return json({ hasSaved: true, ...saved });
   }
 
+  // GET /api/demo/insights/:clientId/consolidated/summary — whether this ID's
+  // Insights page offers Consolidated Insights. The per-client guard above has
+  // already checked this ID; the other IDs in its group are checked inside.
+  const ciSummaryMatch = pathname.match(/^\/api\/demo\/insights\/([^/]+)\/consolidated\/summary$/);
+  if (ciSummaryMatch && request.method === "GET") {
+    const access = resolveAccess(getCallerEmail(request));
+    return json(getConsolidatedSummary(decodeURIComponent(ciSummaryMatch[1]), access));
+  }
+
+  // GET /api/demo/insights/:clientId/consolidated — the report data, limited to
+  // the IDs the caller can open. Built from saved insights only.
+  const ciReportMatch = pathname.match(/^\/api\/demo\/insights\/([^/]+)\/consolidated$/);
+  if (ciReportMatch && request.method === "GET") {
+    const access = resolveAccess(getCallerEmail(request));
+    const report = await buildConsolidatedInsights(decodeURIComponent(ciReportMatch[1]), access);
+    if (!report) return json({ error: "Consolidated Insights is not available for this customer." }, 404);
+    return json(report);
+  }
+
   // POST /api/demo/insights/:clientId/save — persist insights sent from client
   const saveInsightsMatch = pathname.match(/^\/api\/demo\/insights\/([^/]+)\/save$/);
   if (saveInsightsMatch && request.method === "POST") {
@@ -1497,8 +1518,15 @@ export async function handleDemoApiRequest(request: Request): Promise<Response |
         };
       });
 
+      // GBL Client ID for the page header, read live from Clarizen. Absent
+      // (shown as "—") when Clarizen has none or two that conflict.
+      const withGbl = withRenewals.map((c) => {
+        const gbl = getGblClientForCustomerNumber(c.cmrNumber);
+        return gbl ? { ...c, gblClientId: gbl.id } : c;
+      });
+
       return json({
-        clients: withRenewals,
+        clients: withGbl,
         updatedAt: new Date().toISOString(),
       });
     }
@@ -1618,7 +1646,8 @@ export async function handleDemoApiRequest(request: Request): Promise<Response |
         const clients = normaliseClientData(payload, "excel");
         const client = clients.find((c) => c.clientId === singleClientId);
         if (!client || isHiddenHolderPage(client.cmrNumber)) return error("Client not found", 404);
-        return json(client);
+        const gbl = getGblClientForCustomerNumber(client.cmrNumber);
+        return json(gbl ? { ...client, gblClientId: gbl.id } : client);
       }
       return error("Method not allowed", 405);
     }
