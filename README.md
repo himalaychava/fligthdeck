@@ -148,9 +148,27 @@ npm run lint       # ESLint
 npx tsc --noEmit   # type check
 ```
 
+## Run the production build
+
+`npm start` serves the output of `npm run build`. Cirrus runs the app this way.
+
+```
+npm ci             # needs devDependencies: Vite builds the app
+npm run build
+NODE_OPTIONS=--use-system-ca npm start
+```
+
+- The app listens on `PORT`, or 8080 when `PORT` is not set.
+- Settings come from environment variables. Locally, `.env` is read too.
+- `VITE_*` settings are fixed at build time. Rebuild after changing one.
+- There is no hot reload. Rebuild and restart after a code change.
+- `npm start` serves plain HTTP. On Cirrus, the platform adds HTTPS in front.
+  On a server without that, add `--tls --cert <file> --key <file>` to the
+  `start` script.
+- Use `npm run dev` for development. Don't run both on the same port.
+
 The Fyre dev and prod servers currently run `npm run dev` as a systemd service
-(`systemctl restart control-plane`). Moving to a production build is planned
-with the Cirrus deployment.
+(`systemctl restart control-plane`).
 
 ## Troubleshooting
 

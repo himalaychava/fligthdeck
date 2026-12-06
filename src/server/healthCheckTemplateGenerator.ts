@@ -54,6 +54,8 @@ export function generateHealthCheckTemplate(
     if (!fs.existsSync(HEALTH_CHECK_SHARED_CONFIG.requestsDir)) {
       fs.mkdirSync(HEALTH_CHECK_SHARED_CONFIG.requestsDir, { recursive: true });
     }
+    // Ensure completed directory exists; the Health Check Tool writes results here
+    fs.mkdirSync(HEALTH_CHECK_SHARED_CONFIG.completedDir, { recursive: true });
     
     // Note: We keep all request files with different timestamps for history tracking
     // Each click creates a new file instead of overwriting the previous one
@@ -109,10 +111,10 @@ export function generateHealthCheckTemplate(
       { Instruction: '   - Status (Excellent, Good, Warning, or Critical)' },
       { Instruction: '   - Score (10 for Excellent, 7 for Good, 5 for Warning, 3 for Critical)' },
       { Instruction: '   - Last Updated (current date in YYYY-MM-DD format)' },
-      { Instruction: '3. Save the completed file to the "completed" folder with "-completed" suffix' },
+      { Instruction: '3. Save the completed file in the "completed" folder, named as in the example below' },
       { Instruction: '' },
       { Instruction: 'Example completed filename:' },
-      { Instruction: `  ${fileName.replace('.xlsx', '-completed.xlsx')}` }
+      { Instruction: `  ${HEALTH_CHECK_SHARED_CONFIG.completedFilePattern(clientId, ts)}` }
     ];
     
     const instructionsSheet = XLSX.utils.json_to_sheet(instructionsData);
@@ -182,4 +184,4 @@ export function checkCompletedFileExists(clientId: string): {
   }
 }
 
-// Made with Bob
+

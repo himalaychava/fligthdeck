@@ -1,0 +1,658 @@
+/*
+ * Consolidated Insights report — drawn off-screen, captured page by page into
+ * the PDF, then removed. Never shown in the app. Everything is scoped under
+ * .ci-root so none of it can leak into the page.
+ *
+ * Sizes are CSS px at A4 (794 × 1123); the content column is 696px. The font
+ * "CI Plex" is registered by consolidatedPdfExport from the bundled IBM Plex.
+ */
+.ci-root {
+  --ci-text: #161616;
+  --ci-text-2: #525252;
+  --ci-text-3: #6f6f6f;
+  --ci-border: #e0e0e0;
+  --ci-border-soft: #f0f0f0;
+  --ci-border-strong: #c6c6c6;
+  --ci-layer: #f4f4f4;
+  --ci-accent: #0f62fe;
+  font-family: "CI Plex", "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  color: var(--ci-text);
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  background: #fff;
+  text-align: left;
+  letter-spacing: 0;
+}
+.ci-root * {
+  box-sizing: border-box;
+}
+
+/* ── Pages ─────────────────────────────────────────────────────────────── */
+.ci-root .ci-flow {
+  width: 696px;
+  background: #fff;
+}
+.ci-root .ci-page {
+  width: 794px;
+  height: 1123px;
+  padding: 42px 49px 0;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+}
+.ci-root .ci-page-body {
+  height: 1021px;
+  overflow: hidden;
+}
+.ci-root .ci-page-body > :first-child {
+  margin-top: 0;
+}
+.ci-root .ci-pf {
+  position: absolute;
+  left: 49px;
+  right: 49px;
+  bottom: 26px;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--ci-border);
+  padding-top: 7px;
+  font-size: 8.5px;
+  color: var(--ci-text-3);
+}
+
+/* ── Type ──────────────────────────────────────────────────────────────── */
+.ci-root section {
+  margin: 22px 0 0;
+  padding: 0;
+}
+.ci-root h1 {
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1.2;
+  margin: 4px 0 2px;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.ci-root h2 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ci-text);
+}
+.ci-root h2 .h-bar {
+  display: inline-block;
+  width: 4px;
+  height: 15px;
+  background: var(--ci-accent);
+  flex: none;
+}
+.ci-root .h-sub {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ci-text-3);
+}
+.ci-root p {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: 0;
+}
+.ci-root .cap {
+  color: var(--ci-text-3);
+  font-size: 9px;
+  margin-top: 7px;
+}
+.ci-root .empty {
+  color: var(--ci-text-3);
+  font-style: italic;
+}
+.ci-root .muted {
+  color: var(--ci-text-3);
+}
+.ci-root .strong {
+  font-weight: 600;
+}
+.ci-root .nowrap {
+  white-space: nowrap;
+}
+.ci-root b {
+  font-weight: 600;
+}
+.ci-root .sub-t {
+  font-size: 10.5px;
+  font-weight: 600;
+  margin: 16px 0 4px;
+}
+
+/* ── Shared marks ──────────────────────────────────────────────────────── */
+.ci-root .idchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ci-root .sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+}
+.ci-root .sw-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.ci-root .sw-ring {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid;
+  flex: none;
+}
+.ci-root .sw-line {
+  display: inline-block;
+  width: 12px;
+  height: 0;
+  border-top: 1.5px dashed;
+  flex: none;
+}
+.ci-root .bar {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.ci-root .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 8px;
+  color: var(--ci-text-2);
+  font-size: 9.5px;
+}
+.ci-root .card .legend {
+  margin: 8px 0 0;
+}
+.ci-root .lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ci-root .pill {
+  display: inline-block;
+  font-size: 8.5px;
+  font-weight: 600;
+  padding: 0 7px;
+  line-height: 15px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.ci-root .pill-amber {
+  background: #fcf4d6;
+  color: #684e00;
+}
+.ci-root .pill-green {
+  background: #defbe6;
+  color: #0e6027;
+}
+.ci-root .pill-grey {
+  background: #e0e0e0;
+  color: #393939;
+}
+.ci-root .pill-blue {
+  background: #d0e2ff;
+  color: #0043ce;
+}
+.ci-root .pill-red {
+  background: #ffd7d9;
+  color: #a2191f;
+}
+.ci-root .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ci-root .card {
+  border: 1px solid var(--ci-border);
+  padding: 10px 12px 12px;
+  background: #fff;
+}
+.ci-root .card-t {
+  font-size: 10px;
+  font-weight: 600;
+  color: #393939;
+  margin-bottom: 8px;
+}
+.ci-root .donut-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* A donut alone in a full-width card: centred, with a legend of fixed width. */
+.ci-root .donut-row-wide {
+  justify-content: center;
+  gap: 36px;
+}
+.ci-root .donut-row-wide .dl {
+  flex: 0 0 190px;
+}
+
+/* Donut legends */
+.ci-root .dl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.ci-root .dl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ci-root .dl-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ci-root .dl-val {
+  font-weight: 600;
+  text-align: right;
+  min-width: 26px;
+}
+.ci-root .dl-pct {
+  color: var(--ci-text-3);
+  text-align: right;
+  min-width: 28px;
+}
+.ci-root .dl-note {
+  color: var(--ci-text-3);
+  white-space: nowrap;
+}
+
+/* ── Hero ──────────────────────────────────────────────────────────────── */
+.ci-root .hero {
+  background: linear-gradient(120deg, #001141 0%, #001d6c 55%, #002d9c 100%);
+  color: #fff;
+  padding: 22px 24px 18px;
+}
+.ci-root .hero-kicker {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a6c8ff;
+}
+.ci-root .hero-sub {
+  font-size: 11px;
+  color: #d0e2ff;
+}
+.ci-root .hero-meta {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.25fr;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+.ci-root .hero-meta > div {
+  padding: 0 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  min-width: 0;
+}
+.ci-root .hero-meta > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.ci-root .hm-l {
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a6c8ff;
+  margin-bottom: 2px;
+}
+.ci-root .hm-v {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.ci-root .hm-n {
+  font-size: 9.5px;
+  color: #d0e2ff;
+}
+.ci-root .hero-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+}
+.ci-root .hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.ci-root .hero-chip .sw {
+  outline: 1px solid rgba(255, 255, 255, 0.7);
+}
+.ci-root .hero-note {
+  margin-top: 12px;
+  font-size: 9.5px;
+  color: #d0e2ff;
+  font-style: italic;
+}
+
+/* ── KPIs ──────────────────────────────────────────────────────────────── */
+.ci-root .kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.ci-root .kpi {
+  background: var(--ci-layer);
+  border-top: 3px solid var(--ci-accent);
+  padding: 9px 11px 10px;
+}
+.ci-root .kpi-amber {
+  border-top-color: #b28600;
+}
+.ci-root .kpi-grey {
+  border-top-color: #a8a8a8;
+}
+.ci-root .k-l {
+  font-size: 9.5px;
+  color: var(--ci-text-2);
+}
+.ci-root .k-v {
+  font-size: 25px;
+  font-weight: 300;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+.ci-root .k-s {
+  font-size: 8.5px;
+  color: var(--ci-text-3);
+}
+
+/* ── Customer ID cards ─────────────────────────────────────────────────── */
+.ci-root .idcards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ci-root .idcard {
+  border: 1px solid var(--ci-border);
+  border-top: 3px solid;
+  padding: 8px 10px 8px;
+  background: #fff;
+  /* Cards in one row share a height; the footer sits on the bottom edge. */
+  display: flex;
+  flex-direction: column;
+}
+.ci-root .idc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.ci-root .idc-period {
+  font-size: 8.5px;
+  color: var(--ci-text-3);
+  white-space: nowrap;
+}
+.ci-root .idc-big {
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 1.2;
+  margin: 4px 0 1px;
+}
+.ci-root .idc-big span {
+  font-size: 10px;
+  color: var(--ci-text-2);
+}
+/* Sev1–Sev4 counts: four equal columns, colour dot + label over the number. */
+.ci-root .idc-sev {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+}
+.ci-root .idc-sev-l {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 8.5px;
+  color: var(--ci-text-2);
+}
+.ci-root .idc-sev-v {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding-left: 12px;
+}
+.ci-root .idc-sub {
+  font-size: 9px;
+  color: var(--ci-text-3);
+  margin-top: 4px;
+}
+.ci-root .idc-none {
+  font-size: 10.5px;
+  color: var(--ci-text-3);
+  padding: 15px 0 14px;
+}
+.ci-root .idc-foot {
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ci-border-soft);
+  font-size: 9px;
+  color: var(--ci-text-2);
+}
+
+/* ── Bar rows ──────────────────────────────────────────────────────────── */
+.ci-root .cov-row {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  min-height: 24px;
+}
+.ci-root .cov-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ci-root .cov-end {
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ci-root .hb {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  align-items: center;
+  min-height: 19px;
+}
+.ci-root .hb-name {
+  padding-right: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ci-root .hb-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ci-root .hb-val {
+  font-weight: 600;
+}
+.ci-root .hb-sev1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ci-text-2);
+  font-size: 9.5px;
+  margin-left: 4px;
+}
+.ci-root .hb-more {
+  color: var(--ci-text-3);
+  font-style: italic;
+  font-size: 9px;
+  margin-top: 3px;
+}
+
+/* ── Essential Management ──────────────────────────────────────────────── */
+.ci-root .em-row {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.ci-root .em-cases {
+  font-size: 10px;
+}
+.ci-root .em-sev {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ci-border-soft);
+}
+.ci-root .callout {
+  margin-top: 10px;
+  background: #f6f2ff;
+  border-left: 3px solid #6929c4;
+  padding: 8px 12px;
+  font-size: 10.5px;
+  color: #31135e;
+}
+
+/* ── End of support ────────────────────────────────────────────────────── */
+.ci-root table.eos {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.ci-root table.eos th {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--ci-text-2);
+  text-align: left;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--ci-border-strong);
+}
+.ci-root table.eos td {
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--ci-border-soft);
+  vertical-align: middle;
+}
+.ci-root table.eos .eos-p {
+  width: 200px;
+}
+.ci-root table.eos .eos-t {
+  width: 308px;
+}
+.ci-root table.eos td.eos-t svg,
+.ci-root table.eos th.eos-t svg {
+  display: block;
+}
+.ci-root table.eos td.eos-i {
+  font-size: 9.5px;
+}
+.ci-root table.eos td.eos-i .idchip {
+  margin-right: 8px;
+}
+.ci-root table.eos tr.eos-more td {
+  color: var(--ci-text-3);
+  font-style: italic;
+  padding: 6px 4px;
+}
+
+/* ── Contract status by customer ID ────────────────────────────────────── */
+.ci-root .cs-row {
+  display: grid;
+  grid-template-columns: 84px 1fr 62px 62px 96px;
+  align-items: center;
+  min-height: 23px;
+  border-bottom: 1px solid var(--ci-border-soft);
+}
+.ci-root .cs-row:last-child {
+  border-bottom: 0;
+}
+.ci-root .cs-head {
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--ci-text-2);
+  border-bottom: 1px solid var(--ci-border-strong);
+}
+.ci-root .cs-head > span:nth-child(n + 3),
+.ci-root .cs-n {
+  text-align: right;
+  padding-right: 4px;
+}
+.ci-root .cs-n {
+  font-size: 11px;
+  font-weight: 600;
+}
+.ci-root .cs-zero {
+  color: var(--ci-text-3);
+  font-weight: 400;
+}
+
+/* ── Active contracts ──────────────────────────────────────────────────── */
+.ci-root .ac-key {
+  font-size: 9px;
+  color: var(--ci-text-2);
+  margin: -2px 0 6px;
+}
+.ci-root table.ac {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 10px;
+}
+.ci-root table.ac th {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--ci-text-2);
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--ci-border-strong);
+}
+.ci-root table.ac td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--ci-border-soft);
+  vertical-align: middle;
+}
+/* A little air above each customer ID's first contract. */
+.ci-root table.ac tr.ac-first td {
+  padding-top: 8px;
+}
+.ci-root table.ac .ac-id {
+  width: 92px;
+  white-space: nowrap;
+}
+.ci-root table.ac .ac-wo {
+  width: 130px;
+  white-space: nowrap;
+}
+.ci-root table.ac .ac-end {
+  width: 90px;
+  white-space: nowrap;
+}

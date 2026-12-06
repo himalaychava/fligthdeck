@@ -21,7 +21,7 @@ export const HEALTH_CHECK_SHARED_CONFIG = {
     `health-check-request-${clientId}-${timestamp}.xlsx`,
   
   completedFilePattern: (clientId: string, timestamp: string) => 
-    `health-check-request-${clientId}-${timestamp}-completed.xlsx`,
+    `health-check-completed-${clientId}-${timestamp}.xlsx`,
   
   // Polling configuration (for auto-refresh)
   pollingEnabled: false, // Set to true to enable auto-polling
@@ -66,7 +66,7 @@ export function getCompletedFilePath(clientId: string, timestamp?: string): stri
  * Get the most recent completed file for a client
  */
 export function getLatestCompletedFilePattern(clientId: string): string {
-  return `health-check-request-${clientId}-*-completed.xlsx`;
+  return `health-check-completed-${clientId}-*.xlsx`;
 }
 
-// Made with Bob
+

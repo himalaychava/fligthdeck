@@ -19,9 +19,14 @@ function slugify(name: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function defaultReportFilename(clientName: string, pageLabel: string): string {
+/**
+ * `id`, when given, goes after the client name as written (letters and digits
+ * only), e.g. "us-government-GC00WXVJ-consolidated-insights-2026-12-04.pdf".
+ */
+export function defaultReportFilename(clientName: string, pageLabel: string, id?: string): string {
   const stamp = new Date().toISOString().slice(0, 10);
-  return `${slugify(clientName)}-${slugify(pageLabel)}-${stamp}.pdf`;
+  const tag = id?.replace(/[^A-Za-z0-9]/g, "");
+  return `${slugify(clientName)}${tag ? `-${tag}` : ""}-${slugify(pageLabel)}-${stamp}.pdf`;
 }
 
 /** Match main content column width so layout matches the live page. */

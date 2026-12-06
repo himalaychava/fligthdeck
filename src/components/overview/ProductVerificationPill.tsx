@@ -10,8 +10,9 @@
  * deliberately not re-derived here.
  */
 import { useState, useEffect } from "react";
-import { Button, Modal, TextInput, ComboBox, Tag } from "@carbon/react";
-import { CheckmarkFilled, Time, Add, TrashCan, Undo } from "@carbon/icons-react";
+import { Button, Modal, TextInput, ComboBox, Tag, MultiSelect } from "@carbon/react";
+import { CheckmarkFilled, Time, Add, TrashCan, Undo, Edit } from "@carbon/icons-react";
+import { PRODUCT_ENVIRONMENTS } from "@/constants/productEnvironments";
 
 export type VerificationStatus = "pending" | "verified";
 
@@ -38,6 +39,10 @@ export interface EcProductBox {
   canVerify: boolean;
   productId: string;
   adoptionHistory: AdoptionPoint[];
+  /** Optional so a payload from before these fields existed still renders. */
+  environments?: string[];
+  environmentsUpdatedByName?: string | null;
+  environmentsUpdatedAt?: string | null;
 }
 
 export interface RemovedProduct {
@@ -46,7 +51,7 @@ export interface RemovedProduct {
   manual: boolean;
 }
 
-export type ProductAction = "verify" | "unverify" | "add" | "remove" | "restore";
+export type ProductAction = "verify" | "unverify" | "add" | "remove" | "restore" | "environments";
 
 /** Pill colours, matching the contract status pills already used in the app. */
 const PILL = {
@@ -428,5 +433,113 @@ export function RemovedProductsBar({
       ))}
       <span style={{ fontStyle: "italic" }}>— click the × on a name to restore it</span>
     </div>
+  );
+}
+
+/**
+ * Environment tags with an edit control. The edit control only appears when
+ * the server says this caller may edit (`canVerify`, the same rule as Verify);
+ * otherwise the tags are read-only.
+ */
+export function ProductEnvironmentTags({
+  box,
+  busy,
+  onEdit,
+}: {
+  box: EcProductBox;
+  busy: boolean;
+  onEdit: () => void;
+}) {
+  const envs = box.environments ?? [];
+  return (
+    <div
+      onClick={swallow}
+      style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.25rem", minHeight: "1.5rem" }}
+    >
+      {envs.length === 0 ? (
+        <span style={{ fontSize: "0.75rem", color: "var(--cds-text-secondary, #525252)" }}>
+          No environments added
+        </span>
+      ) : (
+        PRODUCT_ENVIRONMENTS.filter((e) => envs.includes(e.id)).map((e) => (
+          <Tag key={e.id} type={e.tagType} size="sm" style={{ margin: 0 }}>
+            {e.id}
+          </Tag>
+        ))
+      )}
+      {box.canVerify && (
+        <Button
+          kind="ghost"
+          size="sm"
+          hasIconOnly
+          renderIcon={Edit}
+          iconDescription="Edit environments"
+          tooltipPosition="bottom"
+          disabled={busy}
+          onClick={(e: React.MouseEvent) => {
+            swallow(e);
+            onEdit();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Multi-select dialog for a box's environments. */
+export function EditEnvironmentsModal({
+  box,
+  open,
+  saving,
+  onClose,
+  onSave,
+}: {
+  box: EcProductBox | null;
+  open: boolean;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (code: string, environments: string[]) => void;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) setSelected(box?.environments ?? []);
+  }, [open, box]);
+
+  type EnvItem = { id: string; text: string };
+  const items: EnvItem[] = PRODUCT_ENVIRONMENTS.map((e) => ({ id: e.id, text: e.id }));
+  return (
+    <Modal
+      open={open}
+      modalHeading={box ? `Environments — ${box.productName}` : "Environments"}
+      primaryButtonText={saving ? "Saving…" : "Save"}
+      secondaryButtonText="Cancel"
+      primaryButtonDisabled={saving || !box}
+      onRequestClose={onClose}
+      onRequestSubmit={() => box && onSave(box.code, selected)}
+      size="sm"
+    >
+      {box && (
+        <>
+          <MultiSelect
+            id={`env-select-${box.code}`}
+            titleText="Environments this product runs in"
+            label="Select environments"
+            items={items}
+            itemToString={(i: EnvItem | null) => i?.text ?? ""}
+            selectedItems={items.filter((i) => selected.includes(i.id))}
+            onChange={({ selectedItems }: { selectedItems: EnvItem[] | null }) =>
+              setSelected((selectedItems ?? []).map((i) => i.id))
+            }
+            sortItems={(list: EnvItem[]) => list}
+          />
+          {box.environmentsUpdatedAt && (
+            <p style={{ marginTop: "1rem", fontSize: "0.75rem", color: "var(--cds-text-secondary, #525252)" }}>
+              Last changed by {box.environmentsUpdatedByName ?? "unknown"}
+              {formatVerifiedAt(box.environmentsUpdatedAt) && ` · ${formatVerifiedAt(box.environmentsUpdatedAt)}`}
+            </p>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }

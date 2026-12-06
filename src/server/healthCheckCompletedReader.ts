@@ -9,55 +9,11 @@ import XLSX from "xlsx";
 import fs from "fs";
 import path from "path";
 import { HEALTH_CHECK_SHARED_CONFIG } from "@/config/healthCheckShared";
+import { productKey, productNamesMatch } from "@/lib/productRegistry";
 
-/**
- * Normalise a product name for matching: lowercase, punctuation collapsed to
- * spaces, generic connector words dropped, whitespace collapsed.
- *
- * The Product Portfolio sheet (hand-edited per client) and a completed Health
- * Check file (typed by the Health Check Tool operator from its own template)
- * are maintained independently, and punctuation/wording drifts between them
- * even when both sides mean the same product:
- *
- *   "Db2 for Linux, UNIX and Windows"  →  "db2 linux unix windows"
- *   "Db2 Linux Unix and Windows"       →  "db2 linux unix windows"
- *   "Db2 Linux, Unix and Windows"      →  "db2 linux unix windows"
- *
- * All three collapse to the same form, so no per-variant alias entry is
- * needed for punctuation/wording differences — only for genuine renames (see
- * PRODUCT_NAME_ALIAS_GROUPS below).
- *
- * Verified against all 24 distinct names actually in use across every
- * client's Product Portfolio: no two unrelated products collapse to the same
- * normalised form, so this stays liberal without over-merging.
- */
-function normaliseProductName(name: string | undefined | null): string {
-  return (name ?? "")
-    .toLowerCase()
-    .replace(/[,.;:()&/]+/g, " ") // punctuation → space
-    .replace(/\b(for|and|the|of)\b/g, " ") // generic connector words carry no product identity
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Groups of product names that are genuinely different words for the same
- * product — not fixable by punctuation/wording normalisation above, because
- * the words themselves differ. Al Rajhi's portfolio says "Db2 Linux Unix and
- * Windows"; the Health Check Tool template instructs operators to write
- * "IBM Db2" (the form every other client's portfolio already uses). Add a
- * group here for any other true rename discovered later.
- */
-const PRODUCT_NAME_ALIAS_GROUPS: string[][] = [["ibm db2", "db2 linux unix windows"]];
-
-/** True when two product names refer to the same product, aliases included. */
-function productNamesMatch(a: string | undefined | null, b: string | undefined | null): boolean {
-  const na = normaliseProductName(a);
-  const nb = normaliseProductName(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  return PRODUCT_NAME_ALIAS_GROUPS.some((group) => group.includes(na) && group.includes(nb));
-}
+// Product-name matching (case / punctuation / "IBM" / aliases such as
+// "DB2" = "IBM Db2" = "Database") lives in @/lib/productRegistry so the
+// server and the UI resolve names identically.
 
 export interface ProductHealthSection {
   mainKpi: string;
@@ -789,8 +745,9 @@ export function getAvailableProductsSync(clientId: string): string[] {
       return [];
     }
 
-    // Collect products from ALL files
-    const products = new Set<string>();
+    // Collect products from ALL files, one entry per product (not per spelling):
+    // "DB2" and "IBM Db2" are the same product, so keep the first spelling seen.
+    const products = new Map<string, string>();
 
     for (const fileName of files) {
       try {
@@ -803,7 +760,8 @@ export function getAvailableProductsSync(clientId: string): string[] {
 
         data.forEach((row: any) => {
           if (row["Client ID"] === clientId && row["Product"]) {
-            products.add(row["Product"]);
+            const key = productKey(row["Product"]);
+            if (!products.has(key)) products.set(key, row["Product"]);
           }
         });
       } catch (err) {
@@ -811,11 +769,11 @@ export function getAvailableProductsSync(clientId: string): string[] {
       }
     }
 
-    return Array.from(products);
+    return Array.from(products.values());
   } catch (error) {
     console.error("[health-check-reader] Error getting available products:", error);
     return [];
   }
 }
 
-// Made with Bob
+

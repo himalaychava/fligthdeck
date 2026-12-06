@@ -66,32 +66,6 @@ const CUSTOMER_PREVIEW_COUNT = 5;
 /** Rows per page once "View all" is open. */
 const CUSTOMER_PAGE_SIZE = 10;
 
-// IBM logo SVG (simplified wordmark)
-function IbmLogo() {
-  return (
-    <svg width="38" height="15" viewBox="0 0 38 15" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="6" height="2" fill="#161616"/>
-      <rect x="0" y="4" width="6" height="2" fill="#161616"/>
-      <rect x="0" y="8" width="6" height="2" fill="#161616"/>
-      <rect x="0" y="12" width="6" height="2" fill="#161616"/>
-      <rect x="9" y="0" width="10" height="2" fill="#161616"/>
-      <rect x="9" y="4" width="10" height="2" fill="#161616"/>
-      <rect x="9" y="8" width="10" height="2" fill="#161616"/>
-      <rect x="9" y="12" width="10" height="2" fill="#161616"/>
-      <rect x="9" y="0" width="2" height="14" fill="#161616"/>
-      <rect x="17" y="0" width="2" height="7" fill="#161616"/>
-      <rect x="17" y="8" width="2" height="6" fill="#161616"/>
-      <rect x="22" y="0" width="16" height="2" fill="#161616"/>
-      <rect x="22" y="4" width="16" height="2" fill="#161616"/>
-      <rect x="22" y="8" width="16" height="2" fill="#161616"/>
-      <rect x="22" y="12" width="16" height="2" fill="#161616"/>
-      <rect x="22" y="0" width="2" height="14" fill="#161616"/>
-      <rect x="30" y="0" width="2" height="7" fill="#161616"/>
-      <rect x="36" y="0" width="2" height="14" fill="#161616"/>
-    </svg>
-  );
-}
-
 function HomePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -456,15 +430,6 @@ function HomePage() {
           if (path) navigate({ to: path as any, params: { clientId } as any });
         }}
       />
-
-      {/* ── Footer ── */}
-      <div style={{ borderTop: "1px solid #e0e0e0", padding: "0.875rem 1.5rem", display: "flex", alignItems: "center", gap: "2rem" }}>
-        <IbmLogo />
-        <span style={{ fontSize: "0.72rem", color: "#525252" }}>© {new Date().getFullYear()} IBM Corporation</span>
-        <span style={{ fontSize: "0.72rem", color: "#0f62fe", cursor: "pointer" }}>Privacy</span>
-        <span style={{ fontSize: "0.72rem", color: "#0f62fe", cursor: "pointer" }}>Terms of use</span>
-        <span style={{ fontSize: "0.72rem", color: "#0f62fe", cursor: "pointer" }}>Contact</span>
-      </div>
 
     </div>
   );

@@ -446,3 +446,16 @@ body { margin: 0; background: #ffffff; color: #161616; }
   text-align: left;
   text-transform: none;
 }
+
+/* Active Product Integration — EC product card: gentle lift on hover. */
+.cp-ec-card {
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.cp-ec-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(22, 22, 22, 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-ec-card { transition: none; }
+  .cp-ec-card:hover { transform: none; }
+}
