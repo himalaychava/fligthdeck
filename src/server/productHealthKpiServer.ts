@@ -1,8 +1,9 @@
 import * as XLSX from 'xlsx';
 import path from 'path';
 import fs from 'fs';
-import { readCompletedHealthCheckSync, hasCompletedHealthCheckSync, readProductRecommendationsSync, getLatestCompletedFileMeta, listCompletedHealthChecks, readHealthCheckByFile, buildHealthCheckTrend, getAvailableDatabases, type ProductRecommendation, type HealthCheckHistoryEntry, type HealthCheckTrendPoint, type DatabaseEntry } from './healthCheckCompletedReader';
+import { readCompletedHealthCheckSync, readProductRecommendationsSync, getLatestCompletedFileMeta, listCompletedHealthChecks, readHealthCheckByFile, buildHealthCheckTrend, getAvailableDatabases, type ProductRecommendation, type HealthCheckHistoryEntry, type HealthCheckTrendPoint, type DatabaseEntry } from './healthCheckCompletedReader';
 import { getExcelFilePath } from './demoDataPaths';
+import { productNamesMatch } from "@/lib/productRegistry";
 
 export { type HealthCheckTrendPoint, type DatabaseEntry };
 
@@ -109,65 +110,17 @@ function readHealthKpiExcel(): ProductHealthKPI[] {
 }
 
 /**
- * Server-side function to get health KPI data for a specific client and product
+ * Server-side function to get health KPI data for a specific client and product.
  *
- * Priority:
- * 1. Try to read from completed health check file (shared directory)
- * 2. Fall back to dummy data from Product_Health_KPI_Data.xlsx
+ * Only real Health Check Tool results (completed files in the shared directory)
+ * are returned. When no completed health check exists for this client + product,
+ * the result is empty: there is no dummy / demo fallback.
  */
 export function getProductHealthKpisSync(
   clientId: string,
   productName: string
 ): ProductHealthSection[] {
-  // First, try to read from completed health check file
-  if (hasCompletedHealthCheckSync(clientId)) {
-    console.log(`[product-health] Using completed health check data for ${clientId}`);
-    const completedData = readCompletedHealthCheckSync(clientId, productName);
-    
-    if (completedData.length > 0) {
-      console.log(`[product-health] Found ${completedData.length} sections from completed file`);
-      return completedData;
-    }
-  }
-  
-  // Fall back to dummy data
-  console.log(`[product-health] Using dummy data for ${clientId} - ${productName}`);
-  const allData = readHealthKpiExcel();
-
-  // Filter data for this client and product
-  const productData = allData.filter(
-    item => item.clientId === clientId && item.product === productName
-  );
-
-  if (productData.length === 0) {
-    return [];
-  }
-
-  // Group by Main KPI
-  const sections: Map<string, ProductHealthSection> = new Map();
-
-  productData.forEach(item => {
-    if (!sections.has(item.mainKpi)) {
-      sections.set(item.mainKpi, {
-        mainKpi: item.mainKpi,
-        subKpis: []
-      });
-    }
-
-    sections.get(item.mainKpi)!.subKpis.push({
-      name: item.subKpi,
-      status: item.status,
-      score: item.score,
-      lastUpdated: item.lastUpdated
-    });
-  });
-
-  const result = Array.from(sections.values());
-  
-  // Log summary (minimal for production)
-  console.log(`[product-health] Loaded ${result.length} Main KPIs for ${clientId} - ${productName}`);
-  
-  return result;
+  return readCompletedHealthCheckSync(clientId, productName);
 }
 
 /**
@@ -194,7 +147,7 @@ export function getProductOverallScore(
   const allData = readHealthKpiExcel();
   
   const productData = allData.filter(
-    item => item.clientId === clientId && item.product === productName
+    item => item.clientId === clientId && productNamesMatch(item.product, productName)
   );
   
   if (productData.length === 0) {
@@ -215,7 +168,7 @@ export function getProductStatusDistribution(
   const allData = readHealthKpiExcel();
   
   const productData = allData.filter(
-    item => item.clientId === clientId && item.product === productName
+    item => item.clientId === clientId && productNamesMatch(item.product, productName)
   );
   
   const distribution: Record<string, number> = {
@@ -232,4 +185,4 @@ export function getProductStatusDistribution(
   return distribution;
 }
 
-// Made with Bob
+

@@ -31,26 +31,15 @@ import {
 } from "recharts";
 import type { Client } from "@/data/clients";
 import { useDemoData } from "@/demo-integration/DemoDataContext";
-import {
-  isNumericDisplay,
-  LIVE_NO_DATA,
-  resolveProductDisplay,
-} from "@/demo-integration/productIntegrationDisplay";
+import { LIVE_NO_DATA } from "@/demo-integration/productIntegrationDisplay";
 import { riskLevelFromScore } from "@/lib/riskLevel";
 import { kpiValueToPercent, getKpiDefinition, scoreStatus } from "@/data/kpiLibrary";
 import { addProductAdoptionScore } from "@/services/clientService";
 import { KPIScoringGuidance } from "./KPIScoringGuidance";
 import { useViewMode } from "@/contexts/ViewModeContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { fetchClientCaseInsights, getProductInsights } from "@/services/salesforceCaseService";
-import { SalesforceCaseInsights } from "./SalesforceCaseInsights";
-import type {
-  ClientCaseInsights,
-  ProductCaseInsights,
-} from "@/demo-integration/salesforceCaseAdapter";
 import {
   getProductHealthKpis,
-  getProductRecommendations,
   type ProductHealthSection,
   type ProductRecommendation,
 } from "@/services/productHealthKpiService";
@@ -63,6 +52,7 @@ interface HealthCheckHistoryEntry {
 }
 import { calculateProductHealth } from "@/lib/productHealthCalculator";
 import { apiFetch } from "@/lib/apiFetch";
+import { productNamesMatch } from "@/lib/productRegistry";
 import { usesEcProducts } from "@/lib/clientProductCount";
 import {
   ProductVerificationPill,
@@ -273,7 +263,6 @@ const getRiskIcon = (lvl: string) => {
 interface ProductDetailModalProps {
   product: Client["productPortfolio"][0] | null;
   client: Client;
-  isDemoLive: boolean;
   canRecord: boolean;
   onClose: () => void;
   onUpdate?: () => void;
@@ -282,7 +271,6 @@ interface ProductDetailModalProps {
 interface ProductDetailModalProps {
   product: Client["productPortfolio"][0] | null;
   client: Client;
-  isDemoLive: boolean;
   canRecord: boolean;
   onClose: () => void;
   onUpdate?: () => void;
@@ -293,22 +281,20 @@ interface ProductDetailModalProps {
 function ProductDetailModal({
   product,
   client,
-  isDemoLive,
   canRecord,
   onClose,
   onUpdate,
   onOpenAdoptionModal,
   onOpenAdoptionTrend,
 }: ProductDetailModalProps) {
-  const [salesforceInsights, setSalesforceInsights] = useState<ClientCaseInsights | null>(null);
-  const [productCaseInsights, setProductCaseInsights] = useState<ProductCaseInsights | null>(null);
-  const [loadingSalesforce, setLoadingSalesforce] = useState(true);
   const [healthKpis, setHealthKpis] = useState<ProductHealthSection[]>([]);
   const [loadingHealthKpis, setLoadingHealthKpis] = useState(true);
   const [recommendations, setRecommendations] = useState<ProductRecommendation[]>([]);
   const [lastCompletedAt, setLastCompletedAt] = useState<string | null>(null);
   const [lastCompletedDbName, setLastCompletedDbName] = useState<string | null>(null);
-  const [hcHistory, setHcHistory] = useState<HealthCheckHistoryEntry[]>([]);
+  // Every completed file for this product; `hcHistory` below is the view of it
+  // for the selected database.
+  const [hcAll, setHcAll] = useState<HealthCheckHistoryEntry[]>([]);
   const [selectedFileName, setSelectedFileName] = useState<string>("");
   const [loadingFileData, setLoadingFileData] = useState(false);
   const [trendData, setTrendData] = useState<Array<Record<string, any>>>([]);
@@ -316,6 +302,47 @@ function ProductDetailModal({
     [],
   );
   const [selectedDb, setSelectedDb] = useState<string>("");
+
+  // "Select Health Check" follows the Database Name dropdown: newest 4 files of
+  // the selected database. With no database selected (e.g. Maximo files, which
+  // carry no DB Name) every file for the product is eligible.
+  const hcHistory = useMemo(
+    () => hcAll.filter((e) => !selectedDb || e.dbName === selectedDb).slice(0, 4),
+    [hcAll, selectedDb],
+  );
+
+  // Keep the selected file inside the filtered list: when the database changes
+  // and the current file belongs to another one, fall back to the newest file.
+  useEffect(() => {
+    if (hcHistory.length > 0 && !hcHistory.some((e) => e.fileName === selectedFileName)) {
+      setSelectedFileName(hcHistory[0].fileName);
+    }
+  }, [hcHistory, selectedFileName]);
+
+  const KPI_CHART_COLORS = [
+    "#0f62fe",
+    "#24a148",
+    "#ff832b",
+    "#da1e28",
+    "#0072c3",
+    "#009d9a",
+    "#ee538b",
+    "#b28600",
+    "#198038",
+    "#6929c4",
+  ];
+
+  const dynamicTrendKeys = useMemo(() => {
+    const keys = new Set<string>();
+    trendData.forEach((point) => {
+      Object.keys(point).forEach((k) => {
+        if (k !== "label" && k !== "dbName" && k !== "overallAvg") {
+          keys.add(k);
+        }
+      });
+    });
+    return Array.from(keys);
+  }, [trendData]);
 
   const adoptionKpiDef = getKpiDefinition("product_adoption");
 
@@ -332,37 +359,18 @@ function ProductDetailModal({
       ? scoreStatus(adoptionKpiDef, latestAdoption.value)
       : "pending";
 
-  // Fetch Salesforce case insights when modal opens
-  useEffect(() => {
-    if (!product || !client.cmrNumber) {
-      setLoadingSalesforce(false);
-      return;
-    }
-
-    setLoadingSalesforce(true);
-    fetchClientCaseInsights(client.cmrNumber)
-      .then((insights) => {
-        setSalesforceInsights(insights);
-        if (insights && product.productName) {
-          const prodInsights = getProductInsights(insights, product.productName);
-          setProductCaseInsights(prodInsights);
-        }
-      })
-      .catch((err) => {
-        console.error("Error fetching Salesforce insights:", err);
-      })
-      .finally(() => {
-        setLoadingSalesforce(false);
-      });
-  }, [product?.productName, client.cmrNumber]);
-
-  // Reset selections when product changes
+  // Reset selections AND loaded results when product changes, so a product with no
+  // health check never shows the previous product's data.
   useEffect(() => {
     setSelectedFileName("");
     setSelectedDb("");
     setTrendData([]);
-    setHcHistory([]);
+    setHcAll([]);
     setAvailableDbs([]);
+    setHealthKpis([]);
+    setRecommendations([]);
+    setLastCompletedAt(null);
+    setLastCompletedDbName(null);
   }, [product?.productName]);
 
   // On open: fetch history list + available databases
@@ -372,14 +380,11 @@ function ProductDetailModal({
     apiFetch(`/api/demo/health-check/history/${encodeURIComponent(client.clientId)}`)
       .then((r) => r.json())
       .then((entries: HealthCheckHistoryEntry[]) => {
-        // Only keep files for this product, cap at 4
-        const filtered = entries.filter((e) => e.product === product.productName).slice(0, 4);
-        setHcHistory(filtered);
-        if (!selectedFileName && filtered.length > 0) {
-          setSelectedFileName(filtered[0].fileName);
-        }
+        // Keep every file for this product; the DB filter and the cap of 4
+        // are applied in `hcHistory`.
+        setHcAll(entries.filter((e) => productNamesMatch(e.product, product.productName)));
       })
-      .catch(() => setHcHistory([]));
+      .catch(() => setHcAll([]));
 
     fetch(
       `/api/demo/health-check/databases/${encodeURIComponent(client.clientId)}/${encodeURIComponent(product.productName)}`,
@@ -439,7 +444,7 @@ function ProductDetailModal({
         setRecommendations(d.recommendations ?? []);
         setLastCompletedDbName(d.dbName ?? null);
         // timestamp from history entry
-        const entry = hcHistory.find((e) => e.fileName === selectedFileName);
+        const entry = hcAll.find((e) => e.fileName === selectedFileName);
         setLastCompletedAt(entry?.timestamp ?? null);
       })
       .catch(() => {
@@ -454,28 +459,27 @@ function ProductDetailModal({
 
   if (!product) return null;
 
-  const { productName, status, description } = product;
-  const display = resolveProductDisplay(product, isDemoLive);
-  const { chartData, healthCheck } = display;
-  const escalationsValue = display.escalations;
-  const escalationsHighlight = isNumericDisplay(escalationsValue) && escalationsValue > 0;
+  const { productName } = product;
 
-  // Use Salesforce data for total tickets if available, otherwise fallback to display value
-  const totalTicketsFromSalesforce = productCaseInsights?.totalCases;
-  const totalTickets =
-    totalTicketsFromSalesforce !== undefined ? totalTicketsFromSalesforce : display.totalTickets;
+  const isLoadingHealth = loadingHealthKpis || loadingFileData;
+  const hasHealthContent = healthKpis.length > 0 || recommendations.length > 0;
 
-  // Calculate dynamic product health score from health check KPIs
+  // Health score comes only from the real Health Check Tool results for this product
   const healthCalculation = calculateProductHealth(healthKpis);
-  const calculatedHealthPercent = healthCalculation.hasData
-    ? healthCalculation.healthPercent
-    : isNumericDisplay(display.healthPercent)
-      ? display.healthPercent
-      : 0;
-  const calculatedStatus = healthCalculation.hasData ? healthCalculation.status : status;
+
+  const cleanKpiName = (name: string) => {
+    return (name || "").replace(/^KPI\s*[-_]?\s*\d+\s*[:\-–]?\s*/i, "").trim();
+  };
+
+  const formatUpdatedDate = (dateStr?: string) => {
+    if (!dateStr) return "";
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? dateStr : d.toLocaleDateString();
+  };
 
   // Helper function to get status tag for health KPIs
-  const getHealthStatusTag = (status: "Excellent" | "Good" | "Warning" | "Critical") => {
+  const getHealthStatusTag = (status?: string) => {
+    if (!status) return null;
     switch (status) {
       case "Excellent":
         return (
@@ -501,10 +505,12 @@ function ProductDetailModal({
             CRITICAL
           </Tag>
         );
+      default:
+        return null;
     }
   };
 
-  const getHealthStatusColor = (status: "Excellent" | "Good" | "Warning" | "Critical") => {
+  const getHealthStatusColor = (status?: string) => {
     switch (status) {
       case "Excellent":
         return "var(--cds-support-success, #24a148)";
@@ -514,6 +520,8 @@ function ProductDetailModal({
         return "var(--cds-support-warning, #f5c342)";
       case "Critical":
         return "var(--cds-support-error, #da1e28)";
+      default:
+        return null;
     }
   };
 
@@ -526,31 +534,27 @@ function ProductDetailModal({
       onRequestClose={onClose}
       size="lg"
     >
-      {/* Status tag + description */}
-      <div
-        style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}
-      >
-        {getStatusTag(calculatedStatus)}
-      </div>
-      <p
-        style={{
-          color: "var(--cds-text-secondary)",
-          marginTop: 0,
-          marginBottom: "1.5rem",
-          fontSize: "0.875rem",
-          lineHeight: 1.5,
-        }}
-      >
-        {description}
-      </p>
+      {/* Status tag — only from a real health check */}
+      {healthCalculation.hasData && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "1.5rem",
+          }}
+        >
+          {getStatusTag(healthCalculation.status)}
+        </div>
+      )}
 
-      {/* Key Metrics row — mirrors cp-metric-row pattern */}
+      {/* Key Metrics row */}
       <div
         className="cp-metric-row"
         style={{
           borderTop: "none",
           paddingTop: 0,
-          gridTemplateColumns: "repeat(3, 1fr)",
+          gridTemplateColumns: "auto",
           marginBottom: "1.5rem",
         }}
       >
@@ -560,23 +564,16 @@ function ProductDetailModal({
             className="cp-metric-value"
             style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}
           >
-            <HeartIcon color={getStatusColor(calculatedStatus)} />
-            {healthCalculation.hasData ? `${Math.round(calculatedHealthPercent)}%` : LIVE_NO_DATA}
-          </div>
-        </div>
-        <div>
-          <div className="cp-metric-label">Total Tickets</div>
-          <div className="cp-metric-value">{totalTickets}</div>
-        </div>
-        <div>
-          <div className="cp-metric-label">Escalations</div>
-          <div
-            className="cp-metric-value"
-            style={{
-              color: escalationsHighlight ? "var(--cds-support-error, #da1e28)" : undefined,
-            }}
-          >
-            {escalationsValue}
+            <HeartIcon
+              color={
+                healthCalculation.hasData
+                  ? getStatusColor(healthCalculation.status)
+                  : "var(--cds-text-secondary, #525252)"
+              }
+            />
+            {healthCalculation.hasData
+              ? `${Math.round(healthCalculation.healthPercent)}%`
+              : LIVE_NO_DATA}
           </div>
         </div>
       </div>
@@ -670,74 +667,6 @@ function ProductDetailModal({
           </div>
         </ClickableTile>
       </div>
-
-      {/* Salesforce Case Insights - Show only if client has Salesforce data */}
-      {productCaseInsights && (
-        <div style={{ marginBottom: "1.5rem" }}>
-          <SalesforceCaseInsights productInsights={productCaseInsights} />
-        </div>
-      )}
-
-      {/* 6-Month Case Volume chart — identical styling to KPITrendDrawer */}
-      <p
-        style={{
-          fontSize: "0.75rem",
-          color: "var(--cds-text-secondary)",
-          textTransform: "uppercase",
-          letterSpacing: "0.32px",
-          marginBottom: "0.5rem",
-          marginTop: 0,
-        }}
-      >
-        6-Month Case Volume
-      </p>
-      {!display.hasCaseVolume ? (
-        <Tile
-          style={{
-            background: "var(--cds-layer-02)",
-            color: "var(--cds-text-secondary)",
-            fontSize: "0.875rem",
-            marginBottom: "1.5rem",
-          }}
-        >
-          {LIVE_NO_DATA}
-        </Tile>
-      ) : (
-        <div style={{ width: "100%", height: 240, marginBottom: "1.5rem" }}>
-          <ResponsiveContainer>
-            <LineChart data={chartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--cds-border-subtle)" />
-              <XAxis
-                dataKey="month"
-                stroke="var(--cds-text-secondary)"
-                fontSize={12}
-                tick={{ fill: "var(--cds-text-secondary)" }}
-              />
-              <YAxis
-                stroke="var(--cds-text-secondary)"
-                fontSize={12}
-                tick={{ fill: "var(--cds-text-secondary)" }}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "var(--cds-layer-02)",
-                  borderColor: "var(--cds-border-subtle)",
-                  borderRadius: "4px",
-                }}
-                labelStyle={{ color: "var(--cds-text-primary)" }}
-              />
-              <Line
-                type="monotone"
-                dataKey="Cases"
-                stroke="#0f62fe"
-                strokeWidth={2}
-                dot={{ r: 4, stroke: "#0f62fe", strokeWidth: 2, fill: "#ffffff" }}
-                activeDot={{ r: 6, stroke: "#0f62fe", strokeWidth: 2, fill: "#ffffff" }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      )}
 
       {/* Health Check Details */}
       <p
@@ -848,36 +777,21 @@ function ProductDetailModal({
                         fontSize: "0.8rem",
                       }}
                       labelStyle={{ color: "var(--cds-text-primary)", fontWeight: 600 }}
-                      formatter={(value: any, name: string) => [Number(value).toFixed(1), name]}
+                      formatter={(value: any, name?: any) => [Number(value).toFixed(1), String(name ?? "")]}
                     />
                     <Legend wrapperStyle={{ fontSize: "0.75rem", paddingTop: "0.5rem" }} />
-                    <Line
-                      type="monotone"
-                      dataKey="Risk Analysis"
-                      stroke="#da1e28"
-                      strokeWidth={2}
-                      dot={{ r: 4, fill: "#da1e28" }}
-                      activeDot={{ r: 6 }}
-                      connectNulls
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="Product Stability"
-                      stroke="#0f62fe"
-                      strokeWidth={2}
-                      dot={{ r: 4, fill: "#0f62fe" }}
-                      activeDot={{ r: 6 }}
-                      connectNulls
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="Product Performance"
-                      stroke="#24a148"
-                      strokeWidth={2}
-                      dot={{ r: 4, fill: "#24a148" }}
-                      activeDot={{ r: 6 }}
-                      connectNulls
-                    />
+                    {dynamicTrendKeys.map((kpiKey, idx) => (
+                      <Line
+                        key={kpiKey}
+                        type="monotone"
+                        dataKey={kpiKey}
+                        stroke={KPI_CHART_COLORS[idx % KPI_CHART_COLORS.length]}
+                        strokeWidth={2}
+                        dot={{ r: 4, fill: KPI_CHART_COLORS[idx % KPI_CHART_COLORS.length] }}
+                        activeDot={{ r: 6 }}
+                        connectNulls
+                      />
+                    ))}
                     <Line
                       type="monotone"
                       dataKey="overallAvg"
@@ -908,7 +822,7 @@ function ProductDetailModal({
         </div>
       )}
 
-      {!healthCheck.required ? (
+      {hcHistory.length === 0 ? (
         <Tile
           style={{
             background: "var(--cds-layer-02)",
@@ -916,7 +830,7 @@ function ProductDetailModal({
             fontSize: "0.875rem",
           }}
         >
-          ℹ️ No health check required for this deployment status.
+          {LIVE_NO_DATA}
         </Tile>
       ) : (
         <Grid narrow style={{ padding: 0 }}>
@@ -954,7 +868,7 @@ function ProductDetailModal({
                         dateStyle: "medium",
                         timeStyle: "short",
                       })
-                    : healthCheck.lastCheck}
+                    : LIVE_NO_DATA}
                 </div>
               </div>
             </Tile>
@@ -1032,8 +946,12 @@ function ProductDetailModal({
         </div>
       )}
 
-      {/* Product Health KPIs */}
-      {loadingHealthKpis || loadingFileData ? (
+      {/* Product Health KPIs.
+          The full "Loading" tile is only for the first load. When switching to
+          another file the previous content stays (dimmed) so the modal keeps its
+          height; swapping it for a one-line tile shrinks the page and the browser
+          scrolls back up to the trend chart. */}
+      {isLoadingHealth && !hasHealthContent ? (
         <Tile
           style={{
             background: "var(--cds-layer-02)",
@@ -1045,12 +963,34 @@ function ProductDetailModal({
           Loading health check data...
         </Tile>
       ) : (
-        <>
-          {/* KPI sections: Risk Analysis, Product Stability, Product Performance */}
-          {["Risk Analysis", "Product Stability", "Product Performance"].map(
-            (sectionName, sectionIdx) => {
-              const sectionData = healthKpis.find((kpi) => kpi.mainKpi === sectionName);
-              return (
+        <div
+          style={{
+            opacity: isLoadingHealth ? 0.5 : 1,
+            pointerEvents: isLoadingHealth ? "none" : undefined,
+            transition: "opacity 0.15s ease",
+          }}
+          aria-busy={isLoadingHealth}
+        >
+          {/* Dynamic KPI sections based on health check data */}
+          {healthKpis.filter(
+            (kpi) => kpi.mainKpi !== "Product Recommendations" && kpi.subKpis.length > 0,
+          ).length === 0 ? (
+            <Tile
+              style={{
+                background: "var(--cds-layer-02)",
+                color: "var(--cds-text-secondary)",
+                fontSize: "0.875rem",
+                marginTop: "1.5rem",
+              }}
+            >
+              No health check data available for this section.
+            </Tile>
+          ) : (
+            healthKpis
+              .filter(
+                (kpi) => kpi.mainKpi !== "Product Recommendations" && kpi.subKpis.length > 0,
+              )
+              .map((sectionData, sectionIdx) => (
                 <div key={sectionIdx}>
                   <p
                     style={{
@@ -1062,93 +1002,87 @@ function ProductDetailModal({
                       marginBottom: "0.75rem",
                     }}
                   >
-                    {sectionName}
+                    {sectionData.mainKpi}
                   </p>
-                  {!sectionData || sectionData.subKpis.length === 0 ? (
-                    <Tile
-                      style={{
-                        background: "var(--cds-layer-02)",
-                        color: "var(--cds-text-secondary)",
-                        fontSize: "0.875rem",
-                      }}
-                    >
-                      No data available for this section.
-                    </Tile>
-                  ) : (
-                    <Grid narrow style={{ padding: 0, marginBottom: "1rem" }}>
-                      {sectionData.subKpis.map((subKpi, subIdx) => {
-                        const statusColor = getHealthStatusColor(subKpi.status);
-                        return (
-                          <Column
-                            key={subIdx}
-                            sm={4}
-                            md={4}
-                            lg={4}
-                            style={{ marginBottom: "1rem" }}
+                  <Grid narrow style={{ padding: 0, marginBottom: "1rem" }}>
+                    {sectionData.subKpis.map((subKpi, subIdx) => {
+                      const statusColor = getHealthStatusColor(subKpi.status);
+                      const tag = getHealthStatusTag(subKpi.status);
+                      return (
+                        <Column
+                          key={subIdx}
+                          sm={4}
+                          md={4}
+                          lg={4}
+                          style={{ marginBottom: "1rem" }}
+                        >
+                          <Tile
+                            style={{
+                              background: "var(--cds-layer-01)",
+                              border: `1px solid var(--cds-border-subtle)`,
+                              borderLeft: statusColor
+                                ? `4px solid ${statusColor}`
+                                : `1px solid var(--cds-border-subtle)`,
+                              padding: "1rem",
+                              height: "100%",
+                              minHeight: "120px",
+                              display: "flex",
+                              flexDirection: "column",
+                            }}
                           >
-                            <Tile
+                            <div
                               style={{
-                                background: "var(--cds-layer-01)",
-                                border: `1px solid var(--cds-border-subtle)`,
-                                borderLeft: `4px solid ${statusColor}`,
-                                padding: "1rem",
-                                height: "100%",
-                                minHeight: "120px",
+                                fontSize: "0.75rem",
+                                color: "var(--cds-text-secondary)",
+                                textTransform: "uppercase",
+                                marginBottom: "0.75rem",
                               }}
                             >
-                              <div
+                              {cleanKpiName(subKpi.name)}
+                            </div>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "baseline",
+                                gap: "0.5rem",
+                                marginBottom: "0.75rem",
+                              }}
+                            >
+                              <span
                                 style={{
-                                  fontSize: "0.75rem",
+                                  fontSize: "2rem",
+                                  fontWeight: 600,
+                                  color: statusColor || "var(--cds-text-primary)",
+                                }}
+                              >
+                                {subKpi.score}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: "0.875rem",
                                   color: "var(--cds-text-secondary)",
-                                  textTransform: "uppercase",
-                                  marginBottom: "0.75rem",
                                 }}
                               >
-                                {subKpi.name}
-                              </div>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "baseline",
-                                  gap: "0.5rem",
-                                  marginBottom: "0.75rem",
-                                }}
-                              >
-                                <span
-                                  style={{ fontSize: "2rem", fontWeight: 600, color: statusColor }}
-                                >
-                                  {subKpi.score}
-                                </span>
-                                <span
-                                  style={{
-                                    fontSize: "0.875rem",
-                                    color: "var(--cds-text-secondary)",
-                                  }}
-                                >
-                                  / 10
-                                </span>
-                              </div>
-                              <div style={{ marginBottom: "0.5rem" }}>
-                                {getHealthStatusTag(subKpi.status)}
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: "0.7rem",
-                                  color: "var(--cds-text-secondary)",
-                                  marginTop: "auto",
-                                }}
-                              >
-                                Updated: {new Date(subKpi.lastUpdated).toLocaleDateString()}
-                              </div>
-                            </Tile>
-                          </Column>
-                        );
-                      })}
-                    </Grid>
-                  )}
+                                / 10
+                              </span>
+                            </div>
+                            {tag && <div style={{ marginBottom: "0.5rem" }}>{tag}</div>}
+                            <div
+                              style={{
+                                fontSize: "0.7rem",
+                                color: "var(--cds-text-secondary)",
+                                marginTop: "auto",
+                              }}
+                            >
+                              Updated: {formatUpdatedDate(subKpi.lastUpdated)}
+                            </div>
+                          </Tile>
+                        </Column>
+                      );
+                    })}
+                  </Grid>
                 </div>
-              );
-            },
+              ))
           )}
 
           {/* Product Recommendations section — from Structured Advisor Remediation Vectors */}
@@ -1293,7 +1227,7 @@ function ProductDetailModal({
               })}
             </div>
           )}
-        </>
+        </div>
       )}
     </Modal>
   );
@@ -1663,7 +1597,7 @@ export function ProductPortfolioHealth({
   client: Client;
   onUpdate?: () => void;
 }) {
-  const { isDemoLive, effectiveRole, effectiveEditAccess } = useDemoData();
+  const { effectiveRole, effectiveEditAccess } = useDemoData();
   const { viewMode } = useViewMode();
   const { user } = useAuth();
   const [activeProduct, setActiveProduct] = useState<(typeof client.productPortfolio)[0] | null>(
@@ -1893,13 +1827,13 @@ export function ProductPortfolioHealth({
       <div className="cp-kpi-grid">
         {portfolio.map((p) => {
           const box = verificationByCode.get((p as { ecCode?: string }).ecCode ?? "");
-          const display = resolveProductDisplay(p, isDemoLive);
-          const checks = display.checksDisplay;
 
-          // Get calculated health score from state (if available)
+          // Real Health Check Tool score for this product, if one exists
           const healthScore = productHealthScores.get(p.productName);
           const calculatedHealthPercent = healthScore?.percent ?? 0;
-          const calculatedStatus = healthScore?.status ?? p.status;
+          const heartColor = healthScore
+            ? getStatusColor(healthScore.status)
+            : "var(--cds-text-secondary, #525252)";
 
           // Show "No data" if no health check data exists
           const pct = healthScore ? Math.round(calculatedHealthPercent) : LIVE_NO_DATA;
@@ -1927,10 +1861,10 @@ export function ProductPortfolioHealth({
                     display: "flex",
                     alignItems: "center",
                     gap: "0.25rem",
-                    color: getStatusColor(calculatedStatus as any),
+                    color: heartColor,
                   }}
                 >
-                  <HeartIcon color={getStatusColor(calculatedStatus as any)} />
+                  <HeartIcon color={heartColor} />
                   <span style={{ fontSize: "0.75rem", fontWeight: 400 }}>
                     {pct}
                     {typeof pct === "number" ? "%" : ""}
@@ -1938,7 +1872,7 @@ export function ProductPortfolioHealth({
                 </div>
               </div>
 
-              {/* Status tag, with the verification pill alongside for EC products */}
+              {/* Status tag (only from a real health check), with the verification pill alongside for EC products */}
               <div
                 style={{
                   marginTop: "0.5rem",
@@ -1949,14 +1883,8 @@ export function ProductPortfolioHealth({
                   flexWrap: "wrap",
                 }}
               >
-                {getStatusTag(calculatedStatus as any)}
+                {healthScore ? getStatusTag(healthScore.status) : <span />}
                 {box && <ProductVerificationPill status={box.status} />}
-              </div>
-
-              {/* Health check count */}
-              <div className="cp-kpi-score" style={{ marginTop: "0.5rem" }}>
-                {checks.value}
-                <span className="cp-kpi-unit">{checks.unit}</span>
               </div>
 
               {box && (
@@ -2028,7 +1956,6 @@ export function ProductPortfolioHealth({
       <ProductDetailModal
         product={activeProduct}
         client={client}
-        isDemoLive={isDemoLive}
         canRecord={canRecord}
         onClose={() => setActiveProduct(null)}
         onUpdate={onUpdate}
