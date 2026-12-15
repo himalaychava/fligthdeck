@@ -51,6 +51,7 @@ const AUTHORIZED_EMAILS = [
   "tanmayakumar.acharya@ibm.com",
   "sandeep.vasudevan1@ibm.com",
   "trygve.slette@ibm.com",
+  "Chava.Himalay@ibm.com",
   "christophe_demelio@be.ibm.com",
   "josh.hart@ibm.com",
   "brent.cornell@ibm.com",
